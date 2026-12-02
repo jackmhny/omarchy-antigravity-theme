@@ -1,0 +1,186 @@
+#!/bin/bash
+# Sync the active Omarchy theme palette to the Google Antigravity desktop app.
+# Install with: omarchy hook install theme-set hooks/theme-set.d/20-antigravity-sync
+#
+# Reads the active Omarchy theme's colors.toml and atomically updates
+# userSettings.themeMode and userSettings.customThemeSeeds{Dark,Light} in
+# ~/.gemini/config/config.json. Antigravity's language_server watches
+# config.json on disk and retints running windows live without restarting.
+
+set -euo pipefail
+
+# Allow overrides via environment variables for testing or custom setups.
+if [[ -n ${OMARCHY_THEME_DIR:-} ]]; then
+  THEME_DIR="$OMARCHY_THEME_DIR"
+elif [[ -f $HOME/.local/state/omarchy/current/theme/colors.toml ]]; then
+  THEME_DIR="$HOME/.local/state/omarchy/current/theme"
+elif [[ -f $HOME/.config/omarchy/current/theme/colors.toml ]]; then
+  THEME_DIR="$HOME/.config/omarchy/current/theme"
+else
+  exit 0
+fi
+
+COLORS_FILE="$THEME_DIR/colors.toml"
+THEME_NAME_FILE="$(dirname "$THEME_DIR")/theme.name"
+ANTIGRAVITY_CONFIG_DIR="${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}"
+ANTIGRAVITY_CONFIG_PATH="$ANTIGRAVITY_CONFIG_DIR/config.json"
+
+[[ -f $COLORS_FILE ]] || exit 0
+[[ -d $ANTIGRAVITY_CONFIG_DIR ]] || exit 0
+command -v jq >/dev/null 2>&1 || exit 0
+
+declare -A COLORS=()
+
+is_hex6() {
+  [[ $1 =~ ^#[0-9A-Fa-f]{6}$ ]]
+}
+
+load_colors_fallback() {
+  local key value bg_hex lum
+
+  while IFS='=' read -r key value; do
+    key="${key//[\"\' ]/}"
+    [[ -n $key && $key != \#* ]] || continue
+    if [[ $value == *[\"\']* ]]; then
+      value="${value#*[\"\']}"
+      value="${value%%[\"\']*}"
+    else
+      value="${value%%#*}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+    fi
+    [[ -n $value ]] && COLORS["$key"]="$value"
+  done <"$COLORS_FILE"
+
+  [[ -n ${COLORS[accent]:-} ]] || COLORS[accent]="${COLORS[blue]:-${COLORS[color4]:-}}"
+
+  if [[ -z ${COLORS[mode]:-} ]]; then
+    if [[ -n ${COLORS[theme_type]:-} ]]; then
+      COLORS[mode]="${COLORS[theme_type]}"
+    elif [[ -f $THEME_DIR/light.mode ]]; then
+      COLORS[mode]="light"
+    elif is_hex6 "${COLORS[background]:-}"; then
+      bg_hex="${COLORS[background]#\#}"
+      lum=$(( 16#${bg_hex:0:2} + 16#${bg_hex:2:2} + 16#${bg_hex:4:2} ))
+      if (( lum > 382 )); then
+        COLORS[mode]="light"
+      else
+        COLORS[mode]="dark"
+      fi
+    else
+      COLORS[mode]="dark"
+    fi
+  fi
+}
+
+if command -v omarchy-theme-color >/dev/null 2>&1; then
+  while IFS=$'\t' read -r key value; do
+    [[ -n $key ]] && COLORS["$key"]="$value"
+  done < <(omarchy-theme-color --file "$COLORS_FILE" --all)
+else
+  load_colors_fallback
+fi
+
+mode="${COLORS[mode]:-dark}"
+background="${COLORS[background]:-}"
+foreground="${COLORS[foreground]:-}"
+accent="${COLORS[accent]:-${COLORS[blue]:-${COLORS[color4]:-}}}"
+
+if ! is_hex6 "$background" || ! is_hex6 "$foreground" || ! is_hex6 "$accent"; then
+  echo "Skipping Antigravity theme sync: incomplete colors in $COLORS_FILE" >&2
+  exit 0
+fi
+
+theme_slug="${1:-}"
+if [[ -z $theme_slug && -f $THEME_NAME_FILE ]]; then
+  theme_slug=$(<"$THEME_NAME_FILE")
+fi
+theme_slug="${theme_slug,,}"
+theme_slug="${theme_slug// /-}"
+
+# Map matching Omarchy themes to Antigravity's built-in Prism syntax
+# highlighting presets (--syntax-*) while overriding UI surface, foreground,
+# and accent seeds with the exact Omarchy palette.
+resolve_preset() {
+  local slug="$1"
+  local m="$2"
+
+  if [[ $m == "light" ]]; then
+    case "$slug" in
+      catppuccin*) echo "Catppuccin" ;;
+      everforest*) echo "Everforest" ;;
+      gruvbox*) echo "Gruvbox Material" ;;
+      one-light* | onelight*) echo "One Light" ;;
+      solarized*) echo "Solarized Light" ;;
+      *) echo "" ;;
+    esac
+  else
+    case "$slug" in
+      catppuccin*) echo "Catppuccin" ;;
+      dracula*) echo "Dracula" ;;
+      everforest*) echo "Everforest" ;;
+      gruvbox*) echo "Gruvbox Material" ;;
+      monokai*) echo "Monokai" ;;
+      nord*) echo "Nord" ;;
+      one-dark* | onedark*) echo "One Dark Pro" ;;
+      solarized*) echo "Solarized Dark" ;;
+      tokyo-night* | tokyonight*) echo "Tokyo Night" ;;
+      vesper*) echo "Vesper" ;;
+      *) echo "" ;;
+    esac
+  fi
+}
+
+preset=$(resolve_preset "$theme_slug" "$mode")
+
+if [[ $mode == "light" ]]; then
+  theme_mode="THEME_MODE_LIGHT"
+  seeds_key="customThemeSeedsLight"
+else
+  theme_mode="THEME_MODE_DARK"
+  seeds_key="customThemeSeedsDark"
+fi
+
+# Serialize concurrent runs so rapid theme switches never clobber config.json.
+LOCK_FILE="${OMARCHY_ANTIGRAVITY_LOCK_FILE:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-antigravity.lock}"
+exec 9>"$LOCK_FILE"
+flock 9
+
+base_json="{}"
+if [[ -f $ANTIGRAVITY_CONFIG_PATH ]]; then
+  if ! jq empty "$ANTIGRAVITY_CONFIG_PATH" >/dev/null 2>&1; then
+    echo "Skipping Antigravity theme sync: $ANTIGRAVITY_CONFIG_PATH is not valid JSON" >&2
+    exit 0
+  fi
+  base_json=$(cat "$ANTIGRAVITY_CONFIG_PATH")
+fi
+
+tmp=$(mktemp "$ANTIGRAVITY_CONFIG_DIR/.config.json.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+chmod 600 "$tmp"
+
+jq \
+  --arg themeMode "$theme_mode" \
+  --arg seedsKey "$seeds_key" \
+  --arg bg "$background" \
+  --arg fg "$foreground" \
+  --arg primary "$accent" \
+  --arg preset "$preset" \
+  '.userSettings = (.userSettings // {}) |
+   .userSettings.themeMode = $themeMode |
+   .userSettings[$seedsKey] = {
+     background: $bg,
+     foregroundOverride: $fg,
+     primary: $primary,
+     preset: $preset
+   }' <<<"$base_json" >"$tmp"
+
+# Skip replacing the file when nothing changed to avoid unnecessary reloads.
+if [[ -f $ANTIGRAVITY_CONFIG_PATH ]] && cmp -s "$tmp" "$ANTIGRAVITY_CONFIG_PATH"; then
+  rm -f "$tmp"
+  trap - EXIT
+  exit 0
+fi
+
+mv -f "$tmp" "$ANTIGRAVITY_CONFIG_PATH"
+trap - EXIT
