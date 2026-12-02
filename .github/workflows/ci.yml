@@ -11,6 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: ShellCheck
-        run: shellcheck hooks/theme-set.d/20-antigravity-sync install.sh uninstall.sh test.sh
+        run: shellcheck hooks/theme-set.d/20-antigravity-sync install.sh uninstall.sh test.sh launch/record_demo.sh
       - name: Run tests
         run: ./test.sh
