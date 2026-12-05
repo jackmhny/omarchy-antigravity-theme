@@ -1,6 +1,5 @@
-# Raw & rendered demo media (keep large binaries out of git)
-launch/media/*
-!launch/media/.gitkeep
+# Local launch workspace & rendered demo media (keep out of public git history)
+launch/
 
 # Local temporary files
 *.tmp

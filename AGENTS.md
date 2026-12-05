@@ -16,20 +16,6 @@
 4. Antigravity's `language_server` (`UserConfigStore.watchPath` via `fsnotify`) immediately detects the atomic rename and pushes updated `userConfig` to every open Electron Hub window.
 5. Electron's preload (`installHubSurfaceThemeAutoSync`) watches `:root`'s `--background` and updates the native window frame/curtain color (`hubSurfaceBackgroundColor` in `~/.config/Antigravity/app_storage.json`).
 
-## Launch Production Workspace (`launch/`)
-- `launch/LAUNCH_PLAN.md` — Full launch tracker, milestones, and AGY GUI migration runbook.
-- `launch/VIDEO_STORYBOARD.md` — Shot-by-shot 25–35s launch demo video script and encoding specs for X/Twitter & GitHub README.
-- `launch/TWEET_DRAFTS.md` — Single-tweet and thread drafts, technical breakdown replies, and publish checklist.
-- `launch/record_demo.sh` — Choreographed demo script that records fullscreen (`omarchy screenrecord --fullscreen`), cycles across high-contrast Omarchy themes, stops recording, and saves output to `launch/media/`.
-- `launch/media/` — Gitignored folder for raw captures, trimmed MP4s, screenshots, and README preview GIFs.
-
-## Tools Available on This Machine (Omarchy + Hyprland)
-- **Desktop automation & screenshots:** `hypruse` (focus/arrange Hyprland windows, inspect workspace layout, capture verification frames)
-- **Screen recording:** `omarchy screenrecord --fullscreen` / `omarchy screenrecord --stop-recording` (override output dir with `OMARCHY_SCREENRECORD_DIR`)
-- **Video editing / transcoding:** `ffmpeg`, `ffprobe`, `omarchy transcode`
-- **GitHub tracking:** `gh issue list`, `gh issue edit`, `gh repo view`
-
 ## Safety Rules
-- Never commit large `.mp4` / `.mkv` / `.gif` files from `launch/media/` directly into git history (use GitHub release assets or GitHub web drag-and-drop asset URLs in `README.md`).
+- Never commit `.mp4` / `.mkv` / `.gif` media binaries directly into git history (host previews as GitHub release assets or web-uploaded asset URLs in `README.md`).
 - Always run `./test.sh` after editing any shell script.
-- Restore the user's original Omarchy theme (`catppuccin`) after demo recording runs.

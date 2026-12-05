@@ -2,6 +2,8 @@
 
 Automatically sync your active [Omarchy](https://omarchy.org/) theme to the **Google Antigravity** desktop app — with **instant live retinting** and zero restarts.
 
+![Live Omarchy to Google Antigravity theme sync](https://github.com/jackmhny/omarchy-antigravity-theme/releases/download/v1.0.0/demo-readme.gif)
+
 Whenever you switch themes with `omarchy theme set <theme>` (or from the Omarchy theme picker), Antigravity's dark/light mode, surfaces, sidebar, cards, borders, window frame, accent color, and matching code-block syntax palette update immediately.
 
 ## Quick Install
