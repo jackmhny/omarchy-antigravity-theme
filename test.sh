@@ -18,7 +18,7 @@ assert_eq() {
 }
 
 # 1. Bash syntax checks
-for script in "$HOOK" "$ROOT_DIR/install.sh" "$ROOT_DIR/uninstall.sh" "$ROOT_DIR/test.sh" "$ROOT_DIR/launch/record_demo.sh"; do
+for script in "$HOOK" "$ROOT_DIR/install.sh" "$ROOT_DIR/uninstall.sh" "$ROOT_DIR/test.sh"; do
   bash -n "$script" || fail "syntax check: $script"
 done
 pass "bash -n syntax checks"
